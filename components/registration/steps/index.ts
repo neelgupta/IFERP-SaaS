@@ -1,0 +1,8 @@
+export { StepLanding } from "./step-landing"
+export { StepPersonalInfo } from "./step-personal-info"
+export { StepParticipation } from "./step-participation"
+export { StepPresentation } from "./step-presentation"
+export { StepCategory } from "./step-category"
+export { StepParticipants } from "./step-participants"
+export { StepPayment } from "./step-payment"
+export { StepSidebar } from "./step-sidebar"

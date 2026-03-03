@@ -1,0 +1,161 @@
+// Better Stack + Sentry Monitoring Integration Models
+
+model MonitoringIntegration {
+  id                String   @id @default(cuid())
+  organizationId    String   @unique
+  organization      Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  
+  // API Keys (encrypted in transit/storage)
+  betterStackApiKey String?
+  sentryDsn         String?
+  
+  // Status
+  status            String   @default("not_configured") // not_configured, active, error
+  lastSyncAt        DateTime?
+  lastError         String?
+  
+  // Relations
+  incidents         UptimeIncident[]
+  errorLogs         ErrorLog[]
+  metrics           PerformanceMetric[]
+  alerts            AlertConfiguration[]
+  
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  
+  @@index([organizationId])
+  @@index([status])
+}
+
+model UptimeIncident {
+  id                String   @id @default(cuid())
+  organizationId    String
+  monitoringId      String
+  monitoring        MonitoringIntegration @relation(fields: [monitoringId], references: [id], onDelete: Cascade)
+  
+  // Incident Details
+  monitorName       String
+  monitorType       String   @default("api") // api, browser, dns
+  status            String   @default("down") // up, down, degraded
+  
+  // Timeline
+  startedAt         DateTime
+  resolvedAt        DateTime?
+  durationMinutes   Int?
+  
+  // Error Info
+  errorMessage      String?  @db.Text
+  statusCode        Int?
+  responseTime      Int? // in milliseconds
+  
+  // Relations
+  timeline          IncidentTimeline[]
+  
+  createdAt         DateTime @default(now())
+  
+  @@index([organizationId])
+  @@index([monitoringId])
+  @@index([status])
+  @@index([startedAt])
+}
+
+model ErrorLog {
+  id                String   @id @default(cuid())
+  organizationId    String
+  monitoringId      String
+  monitoring        MonitoringIntegration @relation(fields: [monitoringId], references: [id], onDelete: Cascade)
+  
+  // Sentry Integration
+  sentryEventId     String?  @unique
+  
+  // Error Details
+  errorTitle        String
+  errorMessage      String?  @db.Text
+  errorType         String?
+  stackTrace        String?  @db.Text
+  
+  // Impact
+  affectedUsers     Int      @default(1)
+  frequency         Int      @default(1)
+  
+  // Status
+  status            String   @default("new") // new, acknowledged, resolved, ignored
+  
+  // Timeline
+  firstSeen         DateTime
+  lastSeen          DateTime
+  
+  // Extra Data
+  environment       String?
+  tags              Json     @default("{}")
+  
+  createdAt         DateTime @default(now())
+  
+  @@index([organizationId])
+  @@index([status])
+  @@index([firstSeen])
+  @@index([sentryEventId])
+}
+
+model PerformanceMetric {
+  id                String   @id @default(cuid())
+  organizationId    String
+  monitoringId      String
+  monitoring        MonitoringIntegration @relation(fields: [monitoringId], references: [id], onDelete: Cascade)
+  
+  // Metric Info
+  metricName        String
+  metricType        String   // response_time, cpu, memory, error_rate, uptime
+  value             Decimal  @db.Decimal(10, 2)
+  unit              String   // ms, %, count
+  
+  // Recording
+  recordedAt        DateTime
+  
+  // Metadata
+  tags              Json     @default("{}")
+  
+  createdAt         DateTime @default(now())
+  
+  @@index([organizationId])
+  @@index([metricName, recordedAt])
+}
+
+model AlertConfiguration {
+  id                String   @id @default(cuid())
+  organizationId    String
+  monitoringId      String
+  monitoring        MonitoringIntegration @relation(fields: [monitoringId], references: [id], onDelete: Cascade)
+  
+  // Alert Setup
+  alertType         String   // uptime, error, performance
+  condition         String?
+  threshold         Decimal? @db.Decimal(10, 2)
+  enabled           Boolean  @default(true)
+  
+  // Notification Channels
+  slackWebhookUrl   String?
+  emailRecipients   Json     @default("[]") // Array of emails
+  
+  // Metadata
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  
+  @@index([organizationId])
+  @@index([enabled])
+}
+
+model IncidentTimeline {
+  id                String   @id @default(cuid())
+  incidentId        String
+  incident          UptimeIncident @relation(fields: [incidentId], references: [id], onDelete: Cascade)
+  
+  // Event
+  eventType         String   // started, degraded, resolved, commented
+  eventMessage      String?  @db.Text
+  eventData         Json     @default("{}")
+  
+  createdAt         DateTime @default(now())
+  
+  @@index([incidentId])
+}

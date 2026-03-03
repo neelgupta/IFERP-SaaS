@@ -1,0 +1,159 @@
+// ==================== NEWSLETTER AUDIT & ANALYTICS ====================
+
+model NewsletterAuditLog {
+  id                String   @id @default(cuid())
+  organizationId    String
+  
+  // Action being audited
+  actionType        String   // PHONE_REVEALED, EMAIL_REVEALED, MESSAGE_SENT, CONTACT_EXPORTED
+  
+  // Actor information
+  actorUserId       String?
+  actorRole         String?
+  actorName         String?
+  
+  // Target information
+  targetContactId   String?
+  targetUserId      String?
+  targetEmail       String?
+  targetPhone       String?
+  
+  // Metadata
+  reason            String?  @db.Text
+  timestamp         DateTime @default(now())
+  ipAddress         String?
+  userAgent         String?  @db.Text
+  
+  // Context
+  contextData       Json?
+  
+  createdAt         DateTime @default(now())
+  
+  @@index([organizationId])
+  @@index([actorUserId])
+  @@index([actionType])
+  @@index([timestamp])
+}
+
+model NewsletterSubscriberEngagement {
+  id                String   @id @default(cuid())
+  organizationId    String
+  subscriberEmailHash String
+  
+  // Engagement Metrics
+  engagementScore   Int      @default(0) // 0-100
+  lastOpenAt        DateTime?
+  lastClickAt       DateTime?
+  totalOpens        Int      @default(0)
+  totalClicks       Int      @default(0)
+  
+  // Status
+  status            String   @default("MODERATE") // ENGAGED, MODERATE, INACTIVE, AT_RISK
+  
+  // Churn Prediction
+  predictedChurn    Boolean  @default(false)
+  churnScore        Decimal? @db.Decimal(3, 2)
+  churnPredictedAt  DateTime?
+  
+  updatedAt         DateTime @updatedAt
+  
+  @@unique([organizationId, subscriberEmailHash])
+  @@index([status])
+  @@index([predictedChurn])
+}
+
+model NewsletterUnsubscribeReason {
+  id                String   @id @default(cuid())
+  organizationId    String
+  campaignId        String?
+  subscriberEmailHash String
+  
+  reason            String?  @db.Text
+  reasonCategory    String?  // TOO_MANY, NOT_RELEVANT, OFFENSIVE, OTHER, NOT_PROVIDED
+  feedback          String?  @db.Text
+  
+  unsubscribedAt    DateTime @default(now())
+  createdAt         DateTime @default(now())
+  
+  @@index([organizationId])
+  @@index([campaignId])
+  @@index([reasonCategory])
+}
+
+model NewsletterLinkClick {
+  id                String   @id @default(cuid())
+  campaignId        String
+  subscriberEmailHash String
+  
+  url               String   @db.Text
+  clickTimestamp    DateTime @default(now())
+  
+  // User Details
+  ipAddress         String?
+  userAgent         String?  @db.Text
+  deviceType        String?  // DESKTOP, MOBILE, TABLET
+  emailClient       String?
+  country           String?
+  city              String?
+  
+  createdAt         DateTime @default(now())
+  
+  @@index([campaignId])
+  @@index([subscriberEmailHash])
+  @@index([clickTimestamp])
+}
+
+model NewsletterDeviceStat {
+  id                String   @id @default(cuid())
+  campaignId        String
+  
+  deviceType        String   // DESKTOP, MOBILE, TABLET
+  emailClient       String?
+  
+  openCount         Int      @default(0)
+  uniqueOpens       Int      @default(0)
+  clickCount        Int      @default(0)
+  uniqueClicks      Int      @default(0)
+  
+  @@unique([campaignId, deviceType, emailClient])
+  @@index([campaignId])
+}
+
+model NewsletterBounceDetail {
+  id                String   @id @default(cuid())
+  organizationId    String
+  campaignId        String?
+  subscriberEmailHash String
+  
+  bounceType        String   // HARD, SOFT
+  bounceReason      String?
+  bounceCode        String?  // SMTP error codes
+  
+  sgBounceCode      Int?
+  sgBounceStatus    String?
+  
+  bouncedAt         DateTime @default(now())
+  createdAt         DateTime @default(now())
+  
+  @@index([organizationId])
+  @@index([campaignId])
+  @@index([bounceType])
+}
+
+model NewsletterFeedback {
+  id                String   @id @default(cuid())
+  organizationId    String
+  campaignId        String?
+  subscriberEmailHash String
+  
+  feedbackType      String   // SPAM_REPORT, COMPLAINT, POSITIVE, NEUTRAL, NEGATIVE
+  reason            String?  @db.Text
+  isp               String?  // Gmail, Outlook, etc.
+  
+  reportedAt        DateTime @default(now())
+  createdAt         DateTime @default(now())
+  
+  @@index([organizationId])
+  @@index([campaignId])
+  @@index([feedbackType])
+}

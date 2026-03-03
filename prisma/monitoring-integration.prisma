@@ -1,0 +1,97 @@
+// Monitoring Integration Models for Better Stack + Sentry
+
+model MonitoringIntegration {
+  id                    String   @id @default(cuid())
+  organizationId        String   @unique
+  
+  // Better Stack Configuration
+  betterStackApiKey     String?  // Encrypted
+  betterStackEnabled    Boolean  @default(false)
+  betterStackSyncedAt   DateTime?
+  
+  // Sentry Configuration
+  sentryDsn             String?  // Encrypted
+  sentryEnabled         Boolean  @default(false)
+  sentrySyncedAt        DateTime?
+  
+  // Status
+  status                String   @default("UNCONFIGURED") // UNCONFIGURED, ACTIVE, ERROR
+  lastError             String?
+  errorCount            Int      @default(0)
+  
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+  
+  @@index([organizationId])
+}
+
+model UptimeIncident {
+  id                    String   @id @default(cuid())
+  organizationId        String
+  
+  monitorName           String
+  monitorType           String   // API, BROWSER, DNS
+  status                String   // UP, DOWN, DEGRADED
+  startedAt             DateTime
+  resolvedAt            DateTime?
+  duration              Int?     // minutes
+  
+  errorMessage          String?
+  statusCode            Int?
+  responseTime          Float?   // ms
+  
+  createdAt             DateTime @default(now())
+  
+  @@index([organizationId])
+  @@index([status])
+  @@index([startedAt])
+}
+
+model ErrorLog {
+  id                    String   @id @default(cuid())
+  organizationId        String
+  
+  sentryEventId         String   @unique
+  errorMessage          String
+  errorType             String   // TypeError, Error, etc.
+  stackTrace            String?  @db.Text
+  
+  affectedUrl           String?
+  userCount             Int      @default(1)
+  occurrenceCount       Int      @default(1)
+  
+  severity              String   // FATAL, ERROR, WARNING, INFO
+  status                String   @default("UNRESOLVED") // UNRESOLVED, RESOLVED, IGNORED
+  
+  firstSeen             DateTime @default(now())
+  lastSeen              DateTime @updatedAt
+  
+  createdAt             DateTime @default(now())
+  
+  @@index([organizationId])
+  @@index([status])
+  @@index([severity])
+  @@index([firstSeen])
+}
+
+model PerformanceMetric {
+  id                    String   @id @default(cuid())
+  organizationId        String
+  
+  endpoint              String
+  method                String   // GET, POST, etc
+  
+  avgResponseTime       Float    // ms
+  p50ResponseTime       Float    // ms
+  p95ResponseTime       Float    // ms
+  p99ResponseTime       Float    // ms
+  
+  errorRate             Float    // percentage
+  throughput            Int      // requests per minute
+  
+  timestamp             DateTime @default(now())
+  
+  @@index([organizationId])
+  @@index([endpoint])
+  @@index([timestamp])
+}

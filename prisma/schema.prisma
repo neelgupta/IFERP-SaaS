@@ -1,0 +1,1283 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ==================== ENUMS ====================
+
+enum UserRole {
+  AUTHOR
+  REVIEWER
+  EDITORIAL
+  ADMIN
+  EVENT_MANAGER
+  SALES_TEAM
+}
+
+enum SubscriptionPlan {
+  BASIC
+  PRO
+  ENTERPRISE
+}
+
+enum BillingCycle {
+  MONTHLY
+  ANNUAL
+}
+
+enum OrgStatus {
+  TRIAL
+  ACTIVE
+  SUSPENDED
+  CANCELLED
+  EXPIRED
+}
+
+enum SubmissionStatus {
+  DRAFT
+  SUBMITTED
+  UNDER_REVIEW
+  REVISION_REQUIRED
+  RESUBMITTED
+  ACCEPTED
+  REJECTED
+  CAMERA_READY
+  PUBLISHED
+}
+
+enum SubmissionType {
+  FULL_PAPER
+  SHORT_PAPER
+  POSTER
+  DEMO
+}
+
+enum ReviewStatus {
+  PENDING
+  IN_PROGRESS
+  COMPLETED
+  DECLINED
+}
+
+enum InvitationStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+  EXPIRED
+}
+
+enum PaymentStatus {
+  UNPAID
+  PENDING
+  PAID
+  REFUNDED
+  EXEMPTED
+  WAIVED
+}
+
+enum CertificateType {
+  PARTICIPATION
+  PRESENTATION
+  BEST_PAPER
+  REVIEWER
+}
+
+enum NotificationType {
+  SUBMISSION
+  REVIEW
+  PAYMENT
+  CERTIFICATE
+  DEADLINE
+  SYSTEM
+}
+
+enum CameraReadyStatus {
+  PENDING
+  SUBMITTED
+  REJECTED
+  APPROVED
+}
+
+enum DataSourceType {
+  SALESFORCE
+  HUBSPOT
+  MAILCHIMP
+  CUSTOM_API
+  CSV
+  WEBHOOK
+  REST_API
+  DATABASE
+}
+
+enum SyncStatus {
+  PENDING
+  IN_PROGRESS
+  COMPLETED
+  FAILED
+  SCHEDULED
+}
+
+enum SegmentConditionOperator {
+  EQUALS
+  NOT_EQUALS
+  CONTAINS
+  NOT_CONTAINS
+  GREATER_THAN
+  LESS_THAN
+  IN
+  NOT_IN
+  REGEX
+  BETWEEN
+}
+
+enum NewsletterCampaignStatus {
+  DRAFT
+  SCHEDULED
+  SENT
+  FAILED
+  PAUSED
+}
+
+enum WebhookEventType {
+  CONTACT_CREATED
+  CONTACT_UPDATED
+  CONTACT_DELETED
+  SEGMENT_UPDATED
+  SYNC_COMPLETED
+}
+
+enum NewsletterStatus {
+  DRAFT
+  SCHEDULED
+  SENDING
+  SENT
+  FAILED
+}
+
+enum SyncJobStatus {
+  PENDING
+  RUNNING
+  COMPLETED
+  FAILED
+  RETRYING
+}
+
+enum MessageStatus {
+  SENT
+  DELIVERED
+  READ
+  FAILED
+  ARCHIVED
+}
+
+enum MessageType {
+  TEXT
+  EMAIL
+  ATTACHMENT
+  SYSTEM
+}
+
+enum StorageProvider {
+  LOCAL
+  VERCEL_BLOB
+  AWS_S3
+  CLOUDFLARE_R2
+  DIGITALOCEAN_SPACES
+  MINIO
+  CUSTOM_S3
+}
+
+enum SslStatus {
+  PENDING
+  PROVISIONING
+  ACTIVE
+  FAILED
+  EXPIRED
+}
+
+enum DomainStatus {
+  PENDING
+  VERIFYING
+  ACTIVE
+  FAILED
+  SUSPENDED
+}
+
+// ==================== CORE MODELS ====================
+
+model Organization {
+  id                    String   @id @default(cuid())
+  name                  String
+  slug                  String   @unique
+  domain                String?  @unique
+  logo                  String?
+  description           String?
+  
+  status                OrgStatus @default(TRIAL)
+  
+  subscriptionPlan      SubscriptionPlan @default(BASIC)
+  billingCycle          BillingCycle @default(MONTHLY)
+  
+  trialStartDate        DateTime?
+  trialEndDate          DateTime?
+  subscriptionStartDate DateTime?
+  subscriptionEndDate   DateTime?
+  
+  maxUsers              Int      @default(10)
+  maxConferences        Int      @default(5)
+  
+  settings              Json?
+  features              Json?
+  
+  // General settings fields for timezone, locale, currency, and security
+  timezone              String   @default("UTC")
+  locale                String   @default("en")
+  defaultCurrency       String   @default("USD")
+  ssoEnabled            Boolean  @default(false)
+  twoFactorRequired     Boolean  @default(false)
+  ipWhitelist           String?
+  sessionTimeout        Int      @default(30)
+  maxLoginAttempts      Int      @default(5)
+  requireEmailVerification Boolean @default(true)
+  
+  subdomain                 String?   @unique
+  primaryDomain             String?   @unique
+  domainVerified            Boolean   @default(false)
+  domainVerificationToken   String?
+  
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+  
+  // Relations
+  users                 User[]
+  conferences           Conference[]
+  submissions           Submission[]
+  reviews               Review[]
+  payments              Payment[]
+  certificates          Certificate[]
+  emailTemplates        EmailTemplate[]
+  messages              Message[]
+  messageConversations  MessageConversation[]
+  messageParticipants   MessageConversationParticipant[]
+  messageAttachments    MessageAttachment[]
+  messageReads          MessageRead[]
+  messageAuditLogs      MessageAuditLog[]
+  emailSettings         OrganizationEmailSettings?
+  storageConfig         StorageConfig?
+  newsletterTemplates   NewsletterTemplate[]
+  customDomains         CustomDomain[]
+  domainVerificationLogs DomainVerificationLog[]
+  paymentGatewayConfigs PaymentGatewayConfig[]
+  featureFlags          FeatureFlag[]
+  
+  @@index([slug])
+  @@index([status])
+}
+
+model OrganizationEmailSettings {
+  id                        String   @id @default(cuid())
+  organizationId            String   @unique
+  organization              Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  
+  // Email provider configuration
+  emailProvider             String   @default("sendgrid") // sendgrid, ses, smtp, mailgun
+  
+  // SendGrid settings (API key encrypted)
+  sendgridApiKeyEncrypted   String?
+  sendgridApiKeyLastFour    String?  // Last 4 chars for display (e.g., "...Xxxx")
+  sendgridVerified          Boolean  @default(false)
+  sendgridVerifiedAt        DateTime?
+  
+  sendgridInboundDomain     String?  // Domain for inbound email parsing (e.g., parse.example.com)
+  sendgridWebhookSecret     String?  // Encrypted webhook secret for signature verification
+  
+  smtpHost                  String?
+  smtpPort                  Int?     @default(587)
+  smtpUser                  String?
+  smtpPassEncrypted         String?  // Encrypted SMTP password
+  smtpVerified              Boolean  @default(false)
+  smtpVerifiedAt            DateTime?
+  
+  // Mail-tester integration fields for spam score checking
+  mailTesterApiKeyEncrypted String?
+  mailTesterApiKeyLastFour  String?
+  
+  // Sender identity
+  fromName                  String?
+  fromEmail                 String?
+  replyToEmail              String?
+  
+  // Tracking settings
+  enableOpenTracking        Boolean  @default(true)
+  enableClickTracking       Boolean  @default(true)
+  enableUnsubscribeTracking Boolean  @default(true)
+  
+  // Rate limiting
+  dailySendLimit            Int      @default(1000)
+  hourlyRateLimit           Int      @default(100)
+  monthlySendLimit          Int      @default(30000)
+  currentDailySent          Int      @default(0)
+  currentMonthlySent        Int      @default(0)
+  lastDailyReset            DateTime?
+  lastMonthlyReset          DateTime?
+  
+  // Security settings
+  enableContactDetection    Boolean  @default(true)
+  blockOnViolation          Boolean  @default(true)
+  notifyAdminOnViolation    Boolean  @default(true)
+  enableDataMasking         Boolean  @default(true)
+  enableAuditLogging        Boolean  @default(true)
+  retentionDays             Int      @default(365)
+  
+  createdAt                 DateTime @default(now())
+  updatedAt                 DateTime @updatedAt
+  
+  @@index([organizationId])
+}
+
+model User {
+  id                    String   @id @default(cuid())
+  organizationId        String
+  organization          Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  
+  email                 String
+  passwordHash          String?
+  
+  firstName             String?
+  lastName              String?
+  affiliation           String?
+  
+  role                  UserRole @default(AUTHOR)
+  isActive              Boolean  @default(true)
+  
+  emailVerified         DateTime?
+  lastLoginAt           DateTime?
+  
+  invitationToken       String?  @unique
+  invitationExpiresAt   DateTime?
+  invitationAcceptedAt  DateTime?
+  passwordSetAt         DateTime?
+  
+  hasMessagingAccess    Boolean  @default(false)
+  hasNewsletterAccess   Boolean  @default(false)
+  
+  invitedBy             String?  // Email of admin who invited
+  invitedAt             DateTime?
+  lastPasswordChangeAt  DateTime?
+  
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+  
+  // Relations
+  submissions           Submission[] @relation("AuthorSubmissions")
+  reviewAssignments     Review[]
+  certificates          Certificate[]
+  sentMessages          Message[] @relation("SentMessages")
+  conversationsCreated  MessageConversation[] @relation("ConversationsCreated")
+  conversationParticipants MessageConversationParticipant[]
+  messageReads          MessageRead[]
+  
+  @@unique([organizationId, email])
+  @@index([organizationId])
+  @@index([role])
+  @@index([invitationToken])
+}
+
+// ==================== CONFERENCE & SUBMISSION ====================
+
+model Conference {
+  id                    String   @id @default(cuid())
+  organizationId        String
+  organization          Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  
+  name                  String
+  description           String?  @db.Text
+  acronym               String?
+  
+  startDate             DateTime
+  endDate               DateTime
+  submissionDeadline    DateTime
+  reviewDeadline        DateTime
+  cameraReadyDeadline   DateTime?
+  
+  location              String?
+  website               String?
+  
+  acceptanceRate        Decimal? @db.Decimal(5, 2)
+  
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+  
+  // Relations
+  submissions           Submission[]
+  reviews               Review[]
+  sessions              Session[]
+  certificates          Certificate[]
+  
+  @@index([organizationId])
+  @@index([startDate])
+}
+
+model Submission {
+  id                    String   @id @default(cuid())
+  organizationId        String
+  conferenceId          String
+  
+  organization          Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  
+  title                 String
+  abstract              String   @db.Text
+  keywords              String?
+  
+  authorId              String
+  author                User     @relation("AuthorSubmissions", fields: [authorId], references: [id], onDelete: Cascade)
+  conference            Conference @relation(fields: [conferenceId], references: [id], onDelete: Cascade)
+  
+  status                SubmissionStatus @default(DRAFT)
+  submissionType        SubmissionType @default(FULL_PAPER)
+  
+  paperFile             String?
+  plagiarismScore       Decimal? @db.Decimal(5, 2)
+  plagiarismStatus      String?
+  
+  revisionRequested     Boolean  @default(false)
+  revisionDeadline      DateTime?
+  revisionFile          String?
+  
+  cameraReadyStatus     CameraReadyStatus @default(PENDING)
+  cameraReadyFile       String?
+  
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+  
+  // Relations
+  reviews               Review[]
+  
+  @@index([organizationId])
+  @@index([conferenceId])
+  @@index([status])
+}
+
+model Review {
+  id                    String   @id @default(cuid())
+  organizationId        String
+  submissionId          String
+  conferenceId          String
+  
+  organization          Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  
+  reviewerId            String
+  reviewer              User     @relation(fields: [reviewerId], references: [id], onDelete: Cascade)
+  submission            Submission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  conference            Conference @relation(fields: [conferenceId], references: [id], onDelete: Cascade)
+  
+  status                ReviewStatus @default(PENDING)
+  
+  recommendation        String?
+  comments              String?  @db.Text
+  
+  technicalQuality      Int?
+  clarity               Int?
+  originality           Int?
+  significance          Int?
+  
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+  
+  @@unique([submissionId, reviewerId])
+  @@index([organizationId])
+  @@index([status])
+}
+
+// ==================== CONFERENCE MANAGEMENT ====================
+
+model Session {
+  id                    String   @id @default(cuid())
+  conferenceId          String
+  conference            Conference @relation(fields: [conferenceId], references: [id], onDelete: Cascade)
+  
+  title                 String
+  description           String?  @db.Text
+  
+  startTime             DateTime
+  endTime               DateTime
+  location              String?
+  
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+  
+  @@index([conferenceId])
+  @@index([startTime])
+}
+
+// ==================== PAYMENT & CERTIFICATE ====================
+
+model Payment {
+  id                    String   @id @default(cuid())
+  organizationId        String
+  organization          Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  
+  userId                String?
+  email                 String
+  
+  type                  String   // REGISTRATION, SUBSCRIPTION, SERVICE
+  amount                Decimal  @db.Decimal(10, 2)
+  currency              String   @default("USD")
+  
+  status                PaymentStatus @default(UNPAID)
+  
+  paymentMethodId       String?
+  transactionId         String?  @unique
+  
+  metadata              Json?
+  
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+  
+  @@index([organizationId])
+  @@index([status])
+}
+
+model PaymentGatewayConfig {
+  id                    String   @id @default(cuid())
+  organizationId        String
+  organization          Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  
+  name                  String   // razorpay, stripe, paypal, etc.
+  displayName           String
+  supportedCurrencies   String[] @default([])
+  
+  isEnabled             Boolean  @default(false)
+  isTestMode            Boolean  @default(true)
+  priority              Int      @default(1)
+  
+  // Credentials (encrypted in production)
+  merchantId            String?
+  apiKey                String?
+  apiSecret             String?
+  webhookSecret         String?
+  
+  // Additional settings
+  settings              Json?
+  
+  // Test results
+  lastTestedAt          DateTime?
+  lastTestStatus        String?  // success, failed
+  
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+  
+  @@unique([organizationId, name])
+  @@index([organizationId])
+  @@index([isEnabled])
+}
+
+model Certificate {
+  id                    String   @id @default(cuid())
+  organizationId        String
+  conferenceId          String
+  userId                String
+  
+  type                  CertificateType
+  certificateNumber     String   @unique
+  issuedDate            DateTime @default(now())
+  
+  ipfsHash              String?
+  verificationToken     String   @unique
+  
+  organization          Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  conference            Conference @relation(fields: [conferenceId], references: [id], onDelete: Cascade)
+  user                  User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  createdAt             DateTime @default(now())
+  
+  @@index([organizationId])
+  @@index([certificateNumber])
+}
+
+// ==================== EMAIL & TEMPLATES ====================
+
+model EmailTemplate {
+  id                    String   @id @default(cuid())
+  organizationId        String
+  organization          Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  
+  name                  String
+  subject               String
+  htmlBody              String   @db.Text
+  textBody              String?  @db.Text
+  
+  type                  String   // SUBMISSION_ACK, REVIEW_REQUEST, ACCEPTANCE, REJECTION
+  
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+  
+  @@unique([organizationId, name])
+  @@index([organizationId])
+}
+
+// ==================== NEWSLETTER MODELS ====================
+
+model NewsletterGroup {
+  id                    String   @id @default(cuid())
+  organizationId        String
+  
+  name                  String
+  source                String   // MANUAL, SALESFORCE, HUBSPOT, MAILCHIMP, CUSTOM_API
+  emailCount            Int      @default(0)
+  
+  syncedAt              DateTime?
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+  
+  @@unique([organizationId, name])
+  @@index([organizationId])
+}
+
+model NewsletterCampaign {
+  id                    String   @id @default(cuid())
+  organizationId        String
+  
+  name                  String
+  subject               String
+  preheader             String?
+  htmlContent           String   @db.Text
+  textContent           String?  @db.Text
+  
+  status                NewsletterCampaignStatus @default(DRAFT)
+  
+  sentAt                DateTime?
+  scheduledFor          DateTime?
+  
+  recipientCount        Int      @default(0)
+  openCount             Int      @default(0)
+  clickCount            Int      @default(0)
+  bounceCount           Int      @default(0)
+  
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+  
+  @@index([organizationId])
+  @@index([status])
+}
+
+model NewsletterRecipient {
+  id                    String   @id @default(cuid())
+  campaignId            String
+  organizationId        String
+  
+  email                 String
+  status                String   @default("PENDING") // PENDING, SENT, OPENED, CLICKED, BOUNCED, UNSUBSCRIBED
+  
+  sentAt                DateTime?
+  openedAt              DateTime?
+  clickedAt             DateTime?
+  bouncedAt             DateTime?
+  
+  createdAt             DateTime @default(now())
+  
+  @@unique([campaignId, email])
+  @@index([campaignId])
+  @@index([status])
+}
+
+model NewsletterTemplate {
+  id              String   @id @default(cuid())
+  organizationId  String   @map("organization_id")
+  
+  organization    Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  
+  // Template Information
+  name            String
+  description     String?  @db.Text
+  category        String   @default("GENERAL") // GENERAL, ONBOARDING, NEWSLETTER, EVENT, PROMOTIONAL
+  
+  // Content
+  htmlContent     String   @map("html_content") @db.Text
+  thumbnailUrl    String?  @map("thumbnail_url")
+  
+  // Status
+  isActive        Boolean  @default(true) @map("is_active")
+  isDefault       Boolean  @default(false) @map("is_default")
+  
+  // Usage tracking
+  usageCount      Int      @default(0) @map("usage_count")
+  
+  // Metadata
+  createdById     String?  @map("created_by_id")
+  createdByName   String?  @map("created_by_name")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  @@map("newsletter_templates")
+  @@index([organizationId])
+  @@index([isActive])
+  @@index([category])
+}
+
+// ==================== DATA SOURCE & SEGMENT MODELS ====================
+
+model ExternalDataSource {
+  id                    String   @id @default(cuid())
+  organizationId        String
+  
+  name                  String
+  type                  DataSourceType
+  
+  apiKey                String?   // Encrypted in production
+  apiUrl                String?
+  
+  fieldMappings         Json?     // Mapping external fields to standardized fields
+  
+  isActive              Boolean   @default(true)
+  lastSyncAt            DateTime?
+  syncInterval          String    @default("24h") // 15m, 1h, 6h, 24h
+  
+  autoSyncEnabled       Boolean   @default(true) @map("auto_sync_enabled")
+  nextSyncAt            DateTime? @map("next_sync_at")
+  
+  rateLimitRemaining    Int?      @map("rate_limit_remaining")
+  rateLimitResetAt      DateTime? @map("rate_limit_reset_at")
+  
+  // Added sync status tracking columns
+  syncStatus            String?   @map("sync_status")        // SUCCESS, FAILED, PENDING, RUNNING
+  recordsSynced         Int?      @map("records_synced")     // Total records synced in last sync
+  syncErrorMessage      String?   @map("sync_error_message") @db.Text // Last sync error message
+  
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+  
+  // Relations
+  segments              DataSourceSegment[]
+  syncJobs              SyncJob[]
+  
+  @@index([organizationId])
+  @@index([type])
+  @@index([nextSyncAt])
+}
+
+model DataSourceSegment {
+  id                    String   @id @default(cuid())
+  dataSourceId          String
+  dataSource            ExternalDataSource @relation(fields: [dataSourceId], references: [id], onDelete: Cascade)
+  organizationId        String
+  
+  name                  String
+  description           String?
+  
+  filterConditions      Json?     // Array of {field, operator, value}
+  
+  contactCount          Int       @default(0)
+  lastCountRefreshAt    DateTime?
+  
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+  
+  // Relations
+  memberships           SegmentMembership[]
+  
+  @@unique([dataSourceId, name])
+  @@index([organizationId])
+}
+
+model SyncedContact {
+  id                    String   @id @default(cuid())
+  organizationId        String
+  
+  email                 String
+  firstName             String?
+  lastName              String?
+  phone                 String?
+  company               String?
+  
+  sourceId              String
+  sourceType            String   // SALESFORCE, HUBSPOT, MAILCHIMP, CUSTOM_API, CSV, DATABASE
+  sourceData            Json?
+  
+  customFields          Json?    // Mapped field values
+  
+  syncHash              String?  @map("sync_hash") @db.VarChar(64)
+  
+  isActive              Boolean  @default(true)
+  syncedAt              DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+  
+  @@unique([organizationId, sourceId, email])
+  @@index([organizationId])
+  @@index([sourceType])
+  @@index([email])
+  @@index([syncHash])
+}
+
+model SegmentMembership {
+  id                    String   @id @default(cuid())
+  organizationId        String
+  segmentId             String
+  contactId             String
+  
+  segment               DataSourceSegment @relation(fields: [segmentId], references: [id], onDelete: Cascade)
+  
+  membershipStatus      String   @default("ACTIVE")
+  addedAt               DateTime @default(now())
+  
+  @@unique([segmentId, contactId])
+  @@index([organizationId])
+  @@index([segmentId])
+}
+
+model SyncJob {
+  id                    String   @id @default(cuid())
+  organizationId        String
+  sourceId              String
+  
+  source                ExternalDataSource @relation(fields: [sourceId], references: [id], onDelete: Cascade)
+  
+  // Added job type column
+  jobType               String?  @map("job_type")
+  
+  status                String   @default("PENDING") // PENDING, QUEUED, RUNNING, COMPLETED, FAILED, CANCELLED
+  
+  contactsImported      Int      @default(0)
+  contactsUpdated       Int      @default(0)
+  contactsFailed        Int      @default(0)
+  
+  // Added failed_records for cron job compatibility
+  failedRecords         Int?     @map("failed_records")
+  
+  totalRecords          Int?     @map("total_records")
+  processedRecords      Int?     @map("processed_records")
+  
+  queueMessageId        String?  @map("queue_message_id") @db.VarChar(255)
+  currentPage           Int?     @default(0) @map("current_page")
+  totalPages            Int?     @map("total_pages")
+  cursor                String?  @db.Text
+  batchSize             Int?     @default(500) @map("batch_size")
+  
+  startedAt             DateTime?
+  completedAt           DateTime?
+  duration              Int?     // seconds
+  
+  errorMessage          String?  @db.Text
+  logData               Json?
+  
+  createdAt             DateTime @default(now())
+  
+  // Relations
+  batches               SyncBatch[]
+  
+  @@index([organizationId])
+  @@index([sourceId])
+  @@index([status])
+  @@index([createdAt])
+  @@index([queueMessageId])
+}
+
+model SyncBatch {
+  id                    String   @id @default(cuid())
+  jobId                 String   @map("job_id")
+  job                   SyncJob  @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  
+  batchNumber           Int      @map("batch_number")
+  status                String   @default("PENDING") // PENDING, RUNNING, COMPLETED, FAILED
+  
+  recordsInBatch        Int      @default(0) @map("records_in_batch")
+  recordsProcessed      Int      @default(0) @map("records_processed")
+  recordsFailed         Int      @default(0) @map("records_failed")
+  
+  cursorStart           String?  @map("cursor_start") @db.Text
+  cursorEnd             String?  @map("cursor_end") @db.Text
+  
+  errorMessage          String?  @map("error_message") @db.Text
+  
+  startedAt             DateTime? @map("started_at")
+  completedAt           DateTime? @map("completed_at")
+  createdAt             DateTime  @default(now()) @map("created_at")
+  
+  @@map("sync_batches")
+  @@index([jobId])
+  @@index([status])
+}
+
+// ==================== MONITORING INTEGRATION ====================
+
+model MonitoringIntegration {
+  id                    String   @id @default(cuid())
+  organizationId        String   @unique
+  betterStackApiKey     String?
+  betterStackEnabled    Boolean  @default(false)
+  betterStackSyncedAt   DateTime?
+  sentryDsn             String?
+  sentryEnabled         Boolean  @default(false)
+  sentrySyncedAt        DateTime?
+  checklyApiKey         String?
+  checklyAccountId      String?
+  checklyEnabled        Boolean  @default(false)
+  checklySyncedAt       DateTime?
+  status                String   @default("UNCONFIGURED")
+  lastError             String?
+  errorCount            Int      @default(0)
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  @@index([organizationId])
+}
+
+model UptimeIncident {
+  id                String   @id @default(cuid())
+  organizationId    String
+  monitorName       String
+  monitorType       String
+  status            String
+  startedAt         DateTime
+  resolvedAt        DateTime?
+  duration          Int?
+  errorMessage      String?
+  statusCode        Int?
+  responseTime      Float?
+  createdAt         DateTime @default(now())
+
+  @@index([organizationId])
+  @@index([status])
+  @@index([startedAt])
+}
+
+model ErrorLog {
+  id                String   @id @default(cuid())
+  organizationId    String
+  sentryEventId     String   @unique
+  errorMessage      String
+  errorType         String
+  stackTrace        String?  @db.Text
+  affectedUrl       String?
+  userCount         Int      @default(1)
+  occurrenceCount   Int      @default(1)
+  severity          String
+  status            String   @default("UNRESOLVED")
+  firstSeen         DateTime @default(now())
+  lastSeen          DateTime @updatedAt
+  createdAt         DateTime @default(now())
+
+  @@index([organizationId])
+  @@index([status])
+  @@index([severity])
+  @@index([firstSeen])
+}
+
+model PerformanceMetric {
+  id                String   @id @default(cuid())
+  organizationId    String
+  endpoint          String
+  method            String
+  avgResponseTime   Float
+  p50ResponseTime   Float
+  p95ResponseTime   Float
+  p99ResponseTime   Float
+  errorRate         Float
+  throughput        Int
+  timestamp         DateTime @default(now())
+
+  @@index([organizationId])
+  @@index([endpoint])
+  @@index([timestamp])
+}
+
+// ==================== MESSAGING MODELS ====================
+
+model Message {
+  id                    String   @id @default(cuid())
+  organizationId        String
+  organization          Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  
+  conversationId        String
+  conversation          MessageConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  
+  senderId              String
+  sender                User @relation("SentMessages", fields: [senderId], references: [id], onDelete: Cascade)
+  
+  content               String   @db.Text
+  messageType           MessageType @default(TEXT)
+  
+  status                MessageStatus @default(SENT)
+  
+  isStarred             Boolean  @default(false)
+  isArchived            Boolean  @default(false)
+  
+  sentAt                DateTime @default(now())
+  deliveredAt           DateTime?
+  readAt                DateTime?
+  
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+  
+  // Relations
+  attachments           MessageAttachment[]
+  readReceipts          MessageRead[]
+  
+  @@index([organizationId])
+  @@index([conversationId])
+  @@index([senderId])
+  @@index([status])
+  @@index([sentAt])
+  @@index([isStarred])
+  @@index([isArchived])
+}
+
+model MessageConversation {
+  id                    String   @id @default(cuid())
+  organizationId        String
+  organization          Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  
+  title                 String?
+  description           String?
+  
+  createdBy             String
+  createdByUser         User @relation("ConversationsCreated", fields: [createdBy], references: [id], onDelete: Cascade)
+  
+  lastMessageAt         DateTime?
+  isArchived            Boolean  @default(false)
+  
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+  
+  // Relations
+  messages              Message[]
+  participants          MessageConversationParticipant[]
+  
+  @@index([organizationId])
+  @@index([createdBy])
+  @@index([lastMessageAt])
+  @@index([isArchived])
+}
+
+model MessageConversationParticipant {
+  id                    String   @id @default(cuid())
+  organizationId        String
+  
+  conversationId        String
+  conversation          MessageConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  
+  userId                String
+  user                  User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  organization          Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  
+  joinedAt              DateTime @default(now())
+  leftAt                DateTime?
+  
+  @@unique([conversationId, userId])
+  @@index([organizationId])
+  @@index([conversationId])
+  @@index([userId])
+}
+
+model MessageAttachment {
+  id                    String   @id @default(cuid())
+  organizationId        String
+  
+  organization          Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  
+  messageId             String
+  message               Message @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  
+  fileName              String
+  fileUrl               String
+  fileSize              Int      // in bytes
+  fileType              String   // MIME type
+  
+  uploadedBy            String
+  uploadedAt            DateTime @default(now())
+  
+  @@index([organizationId])
+  @@index([messageId])
+}
+
+model MessageRead {
+  id                    String   @id @default(cuid())
+  organizationId        String
+  
+  organization          Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  
+  messageId             String
+  message               Message @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  
+  userId                String
+  user                  User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  readAt                DateTime @default(now())
+  
+  @@unique([messageId, userId])
+  @@index([organizationId])
+  @@index([messageId])
+  @@index([userId])
+}
+
+model MessageAuditLog {
+  id                    String   @id @default(cuid())
+  organizationId        String
+  
+  organization          Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  
+  userId                String
+  action                String   // SEND, READ, DELETE, ARCHIVE, etc
+  messageId             String?
+  conversationId        String?
+  
+  details               Json?
+  
+  createdAt             DateTime @default(now())
+  
+  @@index([organizationId])
+  @@index([userId])
+  @@index([action])
+  @@index([createdAt])
+}
+
+// ==================== FILE STORAGE CONFIG ====================
+
+model StorageConfig {
+  id                    String   @id @default(cuid())
+  organizationId        String   @unique
+  
+  organization          Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  
+  provider              StorageProvider @default(LOCAL)
+  
+  // S3-compatible credentials (encrypted in production)
+  accessKey             String?
+  secretKey             String?
+  bucket                String?
+  region                String?
+  endpoint              String?
+  
+  // Cloudflare R2 specific
+  accountId             String?
+  
+  // CDN and public access
+  cdnUrl                String?
+  publicAccess          Boolean  @default(false)
+  
+  // Upload limits
+  maxFileSize           Int      @default(10) // MB
+  allowedFileTypes      String[] @default(["pdf", "doc", "docx", "jpg", "jpeg", "png", "gif"])
+  
+  isActive              Boolean  @default(true)
+  
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+  
+  @@index([organizationId])
+  @@index([isActive])
+}
+
+model CustomDomain {
+  id                    String       @id @default(cuid())
+  organizationId        String
+  organization          Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  
+  // Domain details
+  domain                String       @unique
+  isApexDomain          Boolean      @default(false)
+  subdomain             String?
+  baseDomain            String
+  
+  // Verification
+  verificationToken     String       @unique
+  verified              Boolean      @default(false)
+  verifiedAt            DateTime?
+  verificationMethod    String       @default("dns_txt")
+  lastVerificationCheck DateTime?
+  verificationError     String?
+  
+  // SSL/TLS
+  sslStatus             SslStatus    @default(PENDING)
+  sslIssuedAt           DateTime?
+  sslExpiresAt          DateTime?
+  sslProvider           String?
+  
+  // DNS Configuration
+  dnsRecordsJson        Json?
+  cnameTarget           String?
+  isLegacyARecord       Boolean      @default(false)
+  dnsRecordType         String       @default("CNAME")
+  
+  // Status
+  status                DomainStatus @default(PENDING)
+  isPrimary             Boolean      @default(false)
+  
+  // Metadata
+  createdAt             DateTime     @default(now())
+  updatedAt             DateTime     @updatedAt
+  createdBy             String?
+  
+  // Relations
+  verificationLogs      DomainVerificationLog[]
+  
+  @@index([organizationId])
+  @@index([domain])
+  @@index([status])
+  @@index([verified])
+  @@index([cnameTarget])
+}
+
+model DomainVerificationLog {
+  id                String       @id @default(cuid())
+  customDomainId    String
+  customDomain      CustomDomain @relation(fields: [customDomainId], references: [id], onDelete: Cascade)
+  organizationId    String
+  organization      Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  
+  // Verification details
+  checkType         String       // 'manual', 'scheduled', 'initial'
+  recordType        String       // 'TXT', 'CNAME', 'A'
+  expectedValue     String?
+  actualValue       String?
+  
+  // Result
+  success           Boolean      @default(false)
+  errorMessage      String?
+  errorCode         String?      // 'NXDOMAIN', 'TIMEOUT', 'MISMATCH', etc.
+  
+  // DNS response details
+  dnsResponseTime   Int?         // milliseconds
+  dnsServer         String?
+  rawResponse       Json?
+  
+  // Metadata
+  checkedAt         DateTime     @default(now())
+  checkedBy         String?      // 'system' or user ID
+  ipAddress         String?
+  
+  @@index([customDomainId])
+  @@index([organizationId])
+  @@index([checkedAt])
+  @@index([success])
+}
+
+// ==================== FEATURE FLAGS ====================
+
+model FeatureFlag {
+  id                    String   @id @default(cuid())
+  
+  key                   String   @unique  // e.g., SIDEBAR_TOOLTIPS, NEW_WORKFLOW
+  name                  String            // Human-readable name
+  description           String?  @db.Text
+  
+  enabled               Boolean  @default(false)
+  
+  // Optional: scope to specific organization (null = global/platform-wide)
+  organizationId        String?
+  
+  // Metadata
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+  enabledAt             DateTime?
+  disabledAt            DateTime?
+  
+  @@unique([key, organizationId])
+  @@index([key])
+  @@index([enabled])
+}
